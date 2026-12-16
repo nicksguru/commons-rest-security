@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.util.MultiValueMap;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -97,18 +99,35 @@ public class JwtGeneratorServiceImpl implements JwtGeneratorService {
 
             clientId = clientIdAndSecret.getUsername();
             // don't disclose whether username is invalid, or password, or both
+            String expectedClientId = oauth2Provider.getClientId();
+            String expectedClientSecret = oauth2Provider.getClientSecret();
+
+            // compare in constant time to prevent timing attacks
             check(clientId, "client ID and/or secret")
                     .notBlank()
-                    .constraint(oauth2Provider.getClientId()::equals, "invalid");
+                    .constraint(provided -> constantTimeEquals(provided, expectedClientId), "invalid");
 
             check(clientIdAndSecret.getPassword(), "client ID and/or secret")
                     .notBlank()
-                    .constraint(oauth2Provider.getClientSecret()::equals, "invalid");
+                    .constraint(provided -> constantTimeEquals(provided, expectedClientSecret), "invalid");
         } catch (Exception e) {
             throw new UnauthorizedException();
         }
 
         return generateInternalAccessToken();
+    }
+
+    /**
+     * Compares two strings in constant time to prevent timing attacks.
+     *
+     * @param provided value to check
+     * @param expected expected value
+     * @return {@code true} if the values are equal
+     */
+    private static boolean constantTimeEquals(String provided, String expected) {
+        return MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
