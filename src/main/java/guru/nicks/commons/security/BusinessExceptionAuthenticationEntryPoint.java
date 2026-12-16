@@ -21,7 +21,9 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationEn
 import java.io.IOException;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
+import static guru.nicks.commons.validation.dsl.ValiDsl.check;
 import static guru.nicks.commons.validation.dsl.ValiDsl.checkNotBlank;
 import static guru.nicks.commons.validation.dsl.ValiDsl.checkNotNull;
 
@@ -120,10 +122,20 @@ public class BusinessExceptionAuthenticationEntryPoint implements Authentication
      */
     private static class CustomBasicAuthenticationEntryPoint extends BasicAuthenticationEntryPoint {
 
+        /**
+         * Only these characters are allowed in the realm: the header value is built by concatenation
+         * ({@code Basic realm="<realm>"}), so e.g. a double quote in it would corrupt the header structure.
+         */
+        private static final Pattern REALM_ALLOWED_CHARACTERS = Pattern.compile("[A-Za-z\\d _-]+");
+
         private final String realmName;
 
         public CustomBasicAuthenticationEntryPoint(String realmName) {
-            this.realmName = checkNotBlank(realmName, "realmName");
+            this.realmName = check(realmName, "realmName")
+                    .notBlank()
+                    .constraint(value -> REALM_ALLOWED_CHARACTERS.matcher(value).matches(),
+                            "must contain only Latin letters, digits, spaces, '_' or '-'")
+                    .getValue();
         }
 
         @Override
